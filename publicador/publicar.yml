@@ -1,0 +1,37 @@
+name: Publicar en redes
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - "cola/**"
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Publicar lo que ya toca
+        run: node publicador/publicar.mjs
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          IG_ID: ${{ secrets.IG_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      - name: Guardar estados
+        run: |
+          git config user.name "Publicador Muebles Ideal"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A cola estado 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Estados de publicación"
+            git push || (git pull --rebase && git push)
+          fi
