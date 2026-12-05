@@ -15,6 +15,17 @@
     }
   ],
   "portada": null,
-  "estado": "programado",
-  "intentos": 0
+  "estado": "publicado",
+  "intentos": 1,
+  "resultado": {
+    "ig": {
+      "id": "18158779876524623",
+      "permalink": "https://www.instagram.com/stories/camas_ideal2020/4045073109146216719"
+    },
+    "fb": {
+      "id": "1167639975758911"
+    }
+  },
+  "ultimoIntento": "2026-12-05T00:25:25.224Z",
+  "publicadoEn": "2026-12-05T00:25:25.224Z"
 }
