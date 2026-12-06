@@ -232,8 +232,10 @@ async function copiarYAbrir(c, t){
   try { await navigator.clipboard.writeText(t); } catch (e) {}
   const url = c.plat === "instagram" ? `https://ig.me/m/${encodeURIComponent(c.nombre)}` : "https://business.facebook.com/latest/inbox/messenger";
   $("ta-hilo-msg").innerHTML = `<div class="msg warn">Meta todavía no deja que MISTUDIO le escriba directo a tus clientes (la app está en “acceso estándar”). <b>Tu respuesta ya está copiada</b>: abre el chat, mantén el dedo en la caja de texto y toca <b>Pegar</b>.</div>
-    <a class="btn azul" style="display:flex;justify-content:center;margin-top:8px" href="${url}" target="_blank" rel="noopener">Abrir el chat en ${c.plat === "instagram" ? "Instagram" : "Business Suite"} y pegar</a>`;
+    <a class="btn azul" id="bj-pegar" style="display:flex;justify-content:center;margin-top:8px" href="${url}" target="_blank" rel="noopener">Abrir el chat en ${c.plat === "instagram" ? "Instagram" : "Business Suite"} y pegar</a>`;
   const b = $("ta-hilo-env"); if (b) { b.disabled = false; b.textContent = "Enviar"; }
+  // En el iPhone el portapapeles solo se puede llenar al tocar: se copia otra vez al tocar el botón
+  $("bj-pegar").addEventListener("click", () => { try { navigator.clipboard.writeText(($("ta-hilo") && $("ta-hilo").value.trim()) || t); } catch (e) {} });
 }
 
 /* ---------- IA: respuesta sugerida ---------- */
