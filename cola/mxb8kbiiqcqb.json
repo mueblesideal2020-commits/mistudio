@@ -15,6 +15,17 @@
     }
   ],
   "portada": "media/mxb8kbiiqcqb/portada-mxb8oahe.jpg",
-  "estado": "programado",
-  "intentos": 0
+  "estado": "publicado",
+  "intentos": 1,
+  "resultado": {
+    "ig": {
+      "id": "18152443936566816",
+      "permalink": "https://www.instagram.com/reel/Dgl0Ca_hqE1/"
+    },
+    "fb": {
+      "id": "4725951364347232"
+    }
+  },
+  "ultimoIntento": "2026-12-06T02:46:38.108Z",
+  "publicadoEn": "2026-12-06T02:46:38.108Z"
 }
