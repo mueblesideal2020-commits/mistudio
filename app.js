@@ -1358,7 +1358,8 @@ function pintarAjustes(){
       <label class="f" style="margin-top:10px">Mis hashtags<input id="pf-hash" value="${esc(PREF.hashtags)}"></label>
       <div class="acc" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">Guardar preferencias</button></div></div>
     ${ajustesBandejaHTML()}
-    <div class="card" id="ia-card"><h2>5 · Inteligencia artificial (Gemini)</h2>
+    ${ajustesAvisosHTML()}
+    <div class="card" id="ia-card"><h2>7 · Inteligencia artificial (Gemini)</h2>
       ${CLAVE ? `<div class="msg ok" style="margin:0 0 10px">IA conectada ✓ (${esc(MODELO)}). Es la misma clave que usa Despiece IA del panel.</div>` : ""}
       ${dueno ? `<p class="ayuda">Entra a <b>aistudio.google.com</b> con tu cuenta de Google → <b>Get API key</b> → <b>Create API key</b>, copia la clave con el botón de copiar y pégala aquí. El plan gratis alcanza para el uso normal de la tienda.</p>
       <label class="f">Clave de Gemini<input id="ia-k" type="password" autocomplete="off" placeholder="Pega aquí la clave"></label>
@@ -1367,6 +1368,7 @@ function pintarAjustes(){
   on("gh-ok", conectarGitHub);
   on("gh-inst", instalarPublicador);
   enlazarAjustesBandeja();
+  enlazarAjustesAvisos();
   on("ia-ok", async () => {
     const k = $("ia-k").value.replace(/[\s"'“”]/g, ""), m = $("ia-msg"), b = $("ia-ok");
     if (k.length < 30) { m.innerHTML = `<div class="msg err">Esa clave está incompleta. En AI Studio toca el botón de copiar que está al lado de la clave y pégala de nuevo.</div>`; return; }
