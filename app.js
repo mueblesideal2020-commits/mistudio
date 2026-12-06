@@ -1360,16 +1360,16 @@ function pintarAjustes(){
     ${ajustesBandejaHTML()}
     <div class="card" id="ia-card"><h2>5 · Inteligencia artificial (Gemini)</h2>
       ${CLAVE ? `<div class="msg ok" style="margin:0 0 10px">IA conectada ✓ (${esc(MODELO)}). Es la misma clave que usa Despiece IA del panel.</div>` : ""}
-      ${dueno ? `<p class="ayuda">Entra a <b>aistudio.google.com</b> con tu cuenta de Google → <b>Get API key</b> → <b>Create API key</b>, copia la clave (empieza por AIza) y pégala aquí. El plan gratis alcanza para el uso normal de la tienda.</p>
-      <label class="f">Clave de Gemini<input id="ia-k" type="password" autocomplete="off" placeholder="AIza…"></label>
+      ${dueno ? `<p class="ayuda">Entra a <b>aistudio.google.com</b> con tu cuenta de Google → <b>Get API key</b> → <b>Create API key</b>, copia la clave con el botón de copiar y pégala aquí. El plan gratis alcanza para el uso normal de la tienda.</p>
+      <label class="f">Clave de Gemini<input id="ia-k" type="password" autocomplete="off" placeholder="Pega aquí la clave"></label>
       <div class="acc" style="margin-top:10px"><button type="button" class="btn azul" id="ia-ok">${CLAVE ? "Cambiar clave" : "Conectar IA"}</button></div><div id="ia-msg"></div>` : (CLAVE ? "" : `<p class="ayuda">El dueño debe conectar la IA.</p>`)}</div>`;
   const on = (id, f) => { const el = $(id); if (el) el.addEventListener("click", f); };
   on("gh-ok", conectarGitHub);
   on("gh-inst", instalarPublicador);
   enlazarAjustesBandeja();
   on("ia-ok", async () => {
-    const k = $("ia-k").value.trim(), m = $("ia-msg"), b = $("ia-ok");
-    if (!/^AIza/.test(k)) { m.innerHTML = `<div class="msg err">La clave de Gemini empieza por AIza. Cópiala completa.</div>`; return; }
+    const k = $("ia-k").value.replace(/[\s"'“”]/g, ""), m = $("ia-msg"), b = $("ia-ok");
+    if (k.length < 30) { m.innerHTML = `<div class="msg err">Esa clave está incompleta. En AI Studio toca el botón de copiar que está al lado de la clave y pégala de nuevo.</div>`; return; }
     b.disabled = true; m.innerHTML = `<div class="pensando" style="margin-top:10px"><i></i>Probando la clave…</div>`;
     try { const mod = await MiIA.probar(k, MiIA.MODELO_DEF);
       await db.collection("ia").doc("clave").set({ clave: k, modelo: mod || MiIA.MODELO_DEF, proveedor: "gemini", por: YO, fecha: FV.serverTimestamp() });
