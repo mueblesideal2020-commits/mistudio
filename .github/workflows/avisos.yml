@@ -1,0 +1,45 @@
+name: Avisos de mensajes
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Mandar un aviso de prueba"
+        type: boolean
+        default: false
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: publicador
+      - uses: actions/cache/restore@v4
+        with:
+          path: .avisos
+          key: avisos-${{ github.run_id }}
+          restore-keys: avisos-
+      - name: Revisar mensajes y comentarios nuevos
+        run: node publicador/avisos.mjs
+        env:
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          IG_ID: ${{ secrets.IG_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          PUSH_SUBS: ${{ secrets.PUSH_SUBS }}
+          PRUEBA: ${{ inputs.prueba }}
+          URL_APP: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/#bandeja
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .avisos
+          key: avisos-${{ github.run_id }}
