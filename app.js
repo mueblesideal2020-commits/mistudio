@@ -11,7 +11,7 @@ const DUENO = "mueblesideal2020@gmail.com";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const toast = t => { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 3600); };
-const MODELO_DEF = "claude-sonnet-5-5";
+const MODELO_DEF = "gemini-3.6-flash";
 const TIPOS = { foto: { n: "Foto", ico: "🖼️" }, carrusel: { n: "Carrusel", ico: "🗂️" }, reel: { n: "Reel", ico: "🎬" }, historia: { n: "Historia", ico: "⭕" } };
 const ESTADOS = { borrador: "Borrador", programado: "Programado", publicado: "Publicado", error: "Con error" };
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -104,11 +104,11 @@ auth.onAuthStateChanged(async u => {
   await Promise.all([
     db.collection("redes_config").doc("github").get().then(d => { if (d.exists && d.data().token) G = d.data(); }).catch(e => console.warn(e)),
     db.collection("redes_config").doc("preferencias").get().then(d => { if (d.exists) PREF = Object.assign({}, PREF_DEF, d.data()); }).catch(e => console.warn(e)),
-    db.collection("ia").doc("clave").get().then(c => { if (c.exists) { CLAVE = c.data().clave || null; MODELO = c.data().modelo || MODELO_DEF; } }).catch(e => console.warn(e)),
-    cargarPosts(), cargarAportes()
+    db.collection("ia").doc("clave").get().then(c => { const k = c.exists ? MiIA.deDoc(c.data()) : null; if (k) { CLAVE = k.clave; MODELO = k.modelo; } }).catch(e => console.warn(e)),
+    cargarPosts(), cargarAportes(), cargarMeta()
   ]);
-  if (/^#(taller|ajustes|calendario|cuadricula)$/.test(location.hash)) TAB = location.hash.slice(1);
-  pintar(); leerMeta(); sincronizar();
+  if (/^#(taller|ajustes|calendario|cuadricula|bandeja)$/.test(location.hash)) TAB = location.hash.slice(1);
+  pintar(); leerMeta(); sincronizar(); iniciarBandejaAuto();
 });
 function pintarLogin(error){
   $("app").innerHTML = `<div class="login">
@@ -135,11 +135,12 @@ const ICO = {
   calendario: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   cuadricula: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   crear: '<path d="M12 5v14M5 12h14"/>',
+  bandeja: '<path d="M21 12h-6l-2 3h-2l-2-3H3"/><path d="M5.5 5.1 3 12v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6l-2.5-6.9A2 2 0 0 0 16.6 4H7.4a2 2 0 0 0-1.9 1.1z"/>',
   taller: '<path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/>',
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
 };
 const svg = (d, t = 22) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const NAV = [["calendario", "Calendario"], ["cuadricula", "Cuadrícula"], ["crear", "Crear"], ["taller", "Del taller"], ["ajustes", "Ajustes"]];
+const NAV = [["calendario", "Calendario"], ["bandeja", "Bandeja"], ["crear", "Crear"], ["cuadricula", "Cuadrícula"], ["taller", "Del taller"], ["ajustes", "Ajustes"]];
 function estadoMetaHTML(){
   if (!G) return `<span class="estado" id="est-meta"><i></i>Sin conectar</span>`;
   if (!META) return `<span class="estado" id="est-meta"><i></i>Revisando…</span>`;
@@ -147,11 +148,12 @@ function estadoMetaHTML(){
   if (META.ok) return `<span class="estado" id="est-meta"><i class="ok"></i>@${esc(META.usuario || "instagram")}${META.facebook && !/^error/.test(META.facebook) ? " + Facebook" : ""}</span>`;
   return `<span class="estado" id="est-meta"><i class="mal"></i>Instagram sin conectar</span>`;
 }
-const TITULOS = { calendario: "Calendario", cuadricula: "Así se verá tu perfil", taller: "Del taller", ajustes: "Ajustes" };
+const TITULOS = { bandeja: "Bandeja de entrada", calendario: "Calendario", cuadricula: "Así se verá tu perfil", taller: "Del taller", ajustes: "Ajustes" };
 function pintar(){
   const nuevos = APORTES.filter(a => a.estado === "nuevo").length;
   const act = ED ? "crear" : TAB;
   const items = NAV.map(([k, n]) => `<button type="button" class="nv ${k === "crear" ? "nv-crear" : ""}" data-nav="${k}" aria-current="${act === k ? "page" : "false"}">${svg(ICO[k], k === "crear" ? 24 : 21)}<span>${n}</span>${k === "taller" && nuevos ? `<b class="bd">${nuevos}</b>` : ""}</button>`).join("");
+  const nB = MT ? sinLeerConvs().length + sinResponderComs().length : 0;
   $("app").innerHTML = `
     <div class="shell">
       <aside class="lado">
@@ -161,10 +163,11 @@ function pintar(){
       </aside>
       <div class="cuerpo">
         <header class="tope"><h1>${ED ? (ED.nuevo ? "Nueva publicación" : "Publicación") : TITULOS[TAB]}</h1><span class="tope-est">${estadoMetaHTML().replace('id="est-meta"', 'id="est-meta2"')}</span>
-          ${!ED && TAB !== "ajustes" ? `<button type="button" class="btn mini tope-nueva" id="b-top-nueva">${svg(ICO.crear, 18)} Nueva</button>` : ""}</header>
+          ${!ED && TAB === "calendario" ? `<button type="button" class="btn mini suave solo-movil" data-nav="cuadricula">${svg(ICO.cuadricula, 18)}</button>` : ""}
+          ${!ED && TAB !== "ajustes" && TAB !== "bandeja" ? `<button type="button" class="btn mini tope-nueva" id="b-top-nueva">${svg(ICO.crear, 18)} Nueva</button>` : ""}</header>
         <main id="contenido"></main>
       </div>
-      <nav class="abajo">${items}</nav>
+      <nav class="abajo">${items.replace(/<button type="button" class="nv " data-nav="cuadricula"[\s\S]*?<\/button>/, "")}</nav>
     </div>`;
   document.querySelectorAll("[data-nav]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.nav;
@@ -173,10 +176,11 @@ function pintar(){
   }));
   $("b-salir").addEventListener("click", () => auth.signOut());
   const bn = $("b-top-nueva"); if (bn) bn.addEventListener("click", () => abrirEditor(null));
-  pintarContenido();
+  pintarContenido(); if (nB) actualizarBadgeBandeja();
 }
 function pintarContenido(){
   if (ED) return pintarEditor();
+  if (TAB === "bandeja") return pintarBandeja();
   if (TAB === "taller") return pintarTaller();
   if (TAB === "ajustes") return pintarAjustes();
   if (TAB === "cuadricula") return pintarCuadricula();
@@ -385,7 +389,7 @@ function pintarEditor(){
         </div>
         ${e.medios.some(m => m.tipo === "img" && !m.editado && !m.ruta) ? `<p class="ayuda" style="margin:10px 0 0">Toca <b>Editar</b> para recortar, poner tu logo, una plantilla o el enlace.</p>` : ""}`}
     </div>
-    <div class="card"><h2>Texto <span class="der">${!bloqueado ? `<button type="button" class="btn mini azul" id="ed-ia" ${CLAVE ? "" : "disabled title='Conecta la IA en Despiece IA'"}>✨ Escribir con IA</button>` : ""}</span></h2>
+    <div class="card"><h2>Texto <span class="der">${!bloqueado ? `<button type="button" class="btn mini azul" id="ed-ia" ${CLAVE ? "" : "disabled title='Conecta la IA (Gemini) en Ajustes'"}>✨ Escribir con IA</button>` : ""}</span></h2>
       <div id="ia-zona"></div>
       <textarea id="ed-texto" ${bloqueado ? "readonly" : ""} placeholder="Escribe el texto de la publicación…">${esc(e.texto)}</textarea>
       <div class="cont" id="ed-cont"></div>
@@ -711,7 +715,7 @@ async function editarImagen(i){
   }));
   const mejorarIA = async () => {
     const b = $("ie-ia"), msg = $("ie-ia-msg");
-    if (!CLAVE) { msg.dataset.fijo = ""; msg.innerHTML = `<div class="msg warn">La IA no está conectada (la clave se pone en Despiece IA del panel). Mientras tanto, marca el mueble a mano para cambiar el fondo.</div>`; return; }
+    if (!CLAVE) { msg.dataset.fijo = ""; msg.innerHTML = `<div class="msg warn">La IA no está conectada (la clave de Gemini se pone en Ajustes). Mientras tanto, marca el mueble a mano para cambiar el fondo.</div>`; return; }
     b.disabled = true; msg.dataset.fijo = "1"; msg.innerHTML = `<div class="pensando" style="margin-top:10px"><i></i>La IA está mirando la foto…</div>`;
     try {
       const r = await analizarFoto(img);
@@ -807,12 +811,7 @@ Reglas:
 - "contorno": de 12 a 30 puntos siguiendo el borde exterior del mueble en orden, sin incluir el piso, la pared ni las sombras.
 - "ajustes": brillo de -30 a 35, contraste de -10 a 25, color de -10 a 20, calidez de -15 a 15, para que se vea natural y atractivo (0 si ya está bien).
 - "problemas": solo lo que de verdad afecta la venta, en frases cortas en español dirigidas al dueño: foto movida o borrosa, personas o partes del cuerpo, objetos que distraen, mueble cortado, foto muy oscura o torcida. Lista vacía si está bien.`;
-  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": CLAVE, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-    body: JSON.stringify({ model: MODELO, max_tokens: 1200, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .85).split(",")[1] } }, { type: "text", text: prompt }] }] }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 401 ? "La clave de la IA no es válida." : /credit|balance/i.test(JSON.stringify(j)) ? "La cuenta de la IA no tiene saldo." : (j.error && j.error.message) || "La IA no respondió.");
-  const t = (j.content || []).filter(x => x.type === "text").map(x => x.text).join("");
-  const o = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+  const o = await MiIA.json(CLAVE, MODELO, [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .85).split(",")[1] } }, { type: "text", text: prompt }], 3600);
   const n = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || 0)));
   const f01 = v => Math.max(0, Math.min(1, +v || 0));
   let caja = Array.isArray(o.caja) && o.caja.length === 4 ? o.caja.map(f01) : [0.03, 0.03, 0.97, 0.97];
@@ -1172,11 +1171,7 @@ Reglas:
 - "texto": frase corta encima del video (máximo 40 caracteres), distinta en cada clip; la última invita a comentar o cotizar. Sin emojis.
 - "publicacion": español de Venezuela, cálido, 2 a 4 emojis, máximo 500 caracteres, sin precios ni promociones ni datos que no se vean; termina invitando a escribir o cotizar. Sin enlaces.
 - "hashtags": 6 a 8, mezclando producto y lugar (#mariara, #carabobo, #valencia, #venezuela).` });
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": CLAVE, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model: MODELO, max_tokens: 1500, messages: [{ role: "user", content: contenido }] }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 401 ? "La clave de la IA no es válida." : /credit|balance/i.test(JSON.stringify(j)) ? "La cuenta de la IA no tiene saldo." : (j.error && j.error.message) || "La IA no respondió.");
-    const t = (j.content || []).filter(x => x.type === "text").map(x => x.text).join("");
-    const o = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    const o = await MiIA.json(CLAVE, MODELO, contenido, 4500);
     const nuevos = [];
     for (const x of (o.clips || [])) {
       const c = clips[+x.clip]; if (!c || nuevos.includes(c)) continue;
@@ -1312,11 +1307,7 @@ Tono: ${{ cercano: "cálido y cercano, como habla un fabricante venezolano orgul
 
 Reglas: español de Venezuela natural, sin exagerar; 2 a 4 emojis como máximo; primera línea que enganche; no inventes precios, descuentos, fechas ni datos que no estén en el tema o en las fotos; no pongas enlaces (se agregan solos); termina invitando a escribir o cotizar. Máximo ${tono === "corto" ? 220 : 600} caracteres sin contar los hashtags. Después da 6 a 8 hashtags que mezclen producto (#camastapizadas, #camasamedida, #cabecerostapizados, #sofasamedida…) y lugar (#mariara, #carabobo, #valencia, #maracay, #caracas, #venezuela).
 Responde SOLO con JSON: {"texto": "...", "hashtags": ["#...", "..."]}`;
-      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": CLAVE, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model: MODELO, max_tokens: 900, messages: [{ role: "user", content: imgs.concat([{ type: "text", text: prompt }]) }] }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(r.status === 401 ? "La clave de la IA no es válida (revísala en Despiece IA → Ajustes de la IA)." : /credit|balance/i.test(JSON.stringify(j)) ? "La cuenta de la IA no tiene saldo." : (j.error && j.error.message) || "La IA no respondió.");
-      const tx = (j.content || []).filter(c => c.type === "text").map(c => c.text).join("");
-      const o = JSON.parse(tx.slice(tx.indexOf("{"), tx.lastIndexOf("}") + 1));
+      const o = await MiIA.json(CLAVE, MODELO, imgs.concat([{ type: "text", text: prompt }]), 2700);
       const final = String(o.texto || "").trim() + (o.hashtags && o.hashtags.length ? "\n\n" + o.hashtags.map(h => h.startsWith("#") ? h : "#" + h).join(" ") : "");
       const ta = $("ed-texto");
       if (!ta.value.trim()) { ta.value = final; z.innerHTML = ""; vistaTexto(); toast("Texto listo. Revísalo y ajústalo a tu gusto."); return; }
@@ -1365,10 +1356,26 @@ function pintarAjustes(){
       <label class="f">Hora por defecto<input id="pf-hora" type="time" value="${esc(PREF.hora)}"></label></div>
       <label class="f" style="margin-top:10px">Frase del enlace<input id="pf-tl" value="${esc(PREF.textoLink)}"></label>
       <label class="f" style="margin-top:10px">Mis hashtags<input id="pf-hash" value="${esc(PREF.hashtags)}"></label>
-      <div class="acc" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">Guardar preferencias</button></div></div>`;
+      <div class="acc" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">Guardar preferencias</button></div></div>
+    ${ajustesBandejaHTML()}
+    <div class="card" id="ia-card"><h2>5 · Inteligencia artificial (Gemini)</h2>
+      ${CLAVE ? `<div class="msg ok" style="margin:0 0 10px">IA conectada ✓ (${esc(MODELO)}). Es la misma clave que usa Despiece IA del panel.</div>` : ""}
+      ${dueno ? `<p class="ayuda">Entra a <b>aistudio.google.com</b> con tu cuenta de Google → <b>Get API key</b> → <b>Create API key</b>, copia la clave (empieza por AIza) y pégala aquí. El plan gratis alcanza para el uso normal de la tienda.</p>
+      <label class="f">Clave de Gemini<input id="ia-k" type="password" autocomplete="off" placeholder="AIza…"></label>
+      <div class="acc" style="margin-top:10px"><button type="button" class="btn azul" id="ia-ok">${CLAVE ? "Cambiar clave" : "Conectar IA"}</button></div><div id="ia-msg"></div>` : (CLAVE ? "" : `<p class="ayuda">El dueño debe conectar la IA.</p>`)}</div>`;
   const on = (id, f) => { const el = $(id); if (el) el.addEventListener("click", f); };
   on("gh-ok", conectarGitHub);
   on("gh-inst", instalarPublicador);
+  enlazarAjustesBandeja();
+  on("ia-ok", async () => {
+    const k = $("ia-k").value.trim(), m = $("ia-msg"), b = $("ia-ok");
+    if (!/^AIza/.test(k)) { m.innerHTML = `<div class="msg err">La clave de Gemini empieza por AIza. Cópiala completa.</div>`; return; }
+    b.disabled = true; m.innerHTML = `<div class="pensando" style="margin-top:10px"><i></i>Probando la clave…</div>`;
+    try { const mod = await MiIA.probar(k, MiIA.MODELO_DEF);
+      await db.collection("ia").doc("clave").set({ clave: k, modelo: mod || MiIA.MODELO_DEF, proveedor: "gemini", por: YO, fecha: FV.serverTimestamp() });
+      CLAVE = k; MODELO = mod || MiIA.MODELO_DEF; m.innerHTML = `<div class="msg ok">IA conectada ✓</div>`; b.disabled = false; b.textContent = "Cambiar clave";
+    } catch (e) { m.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; b.disabled = false; }
+  });
   on("mt-rev", async () => {
     try { const b = $("mt-rev"); b.disabled = true; b.textContent = "Revisando… (1–2 min)";
       await GH.api("actions/workflows/publicar.yml/dispatches", { method: "POST", body: { ref: GH.rama() } }).catch(async e => { throw new Error("No pude iniciar el publicador: " + e.message); });
