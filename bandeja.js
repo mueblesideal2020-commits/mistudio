@@ -27,7 +27,7 @@ async function gapi(ruta, params = {}, metodo = "GET", token){
   if (!r.ok || j.error) {
     const e = j.error || {}, c = e.code, m = e.error_user_msg || e.message || "Meta respondió " + r.status;
     if (c === 190) throw new Error("El token de Meta venció o se revocó. Saca uno nuevo y pégalo en Ajustes → Bandeja.");
-    if (e.error_subcode === 2018278 || e.error_subcode === 2534022 || /24|window|outside|per[ií]odo|permitid|ventana/i.test(m)) throw new Error("Pasaron más de 24 horas desde el último mensaje del cliente: Meta no deja responder desde una app. Respóndele desde Instagram o Facebook.");
+    if (e.error_subcode === 2018278 || e.error_subcode === 2534022 || /24|window|outside|per[ií]odo|permitid|ventana/i.test(m)) throw Object.assign(new Error("Pasaron más de 24 horas desde el último mensaje del cliente: Meta no deja responder desde una app. Respóndele desde Instagram o Facebook."), { ventana: true });
     if (c === 10 || c === 200 || c === 3) throw new Error("A la app le falta un permiso de Meta para esto (" + m + "). Revisa Ajustes → Bandeja.");
     if (c === 4 || c === 17 || c === 32 || c === 613) throw new Error("Meta pidió esperar un poco (demasiadas consultas). Intenta en unos minutos.");
     throw new Error(m);
@@ -102,6 +102,7 @@ function iniciarBandejaAuto(){ clearInterval(bjTimer); if (!MT) return; refresca
 /* ---------- Pantalla ---------- */
 const icoPlat = p => p === "instagram" ? `<span class="pl ig" title="Instagram">IG</span>` : p === "facebook" ? `<span class="pl fb" title="Facebook">f</span>` : `<span class="pl ms" title="Messenger">M</span>`;
 function pintarBandeja(){
+  try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
   if (!MT) {
     $("contenido").innerHTML = `<div class="card"><h2>Bandeja de mensajes y comentarios</h2><p class="ayuda">Aquí vas a ver y responder los mensajes de Instagram y Messenger y los comentarios de tus publicaciones. Falta conectarla una vez: el token de la página necesita unos permisos más.</p>
       ${ROL === "dueno" ? `<button type="button" class="btn" data-ir-aj>Conectar en Ajustes</button>` : `<p class="ayuda">El dueño debe conectarla en Ajustes.</p>`}</div>`;
@@ -202,7 +203,7 @@ function pintarHilo(cargando){
   const ultCli = (BJ.hilo || []).filter(m => m.from && m.from.id !== yo && m.from.id !== MT.page).pop();
   const tCli = ultCli ? ultCli.created_time : (c.deCliente ? c.t : null);
   const fuera = !cargando && (!tCli || Date.now() - new Date(tCli).getTime() > 24 * 3600e3);
-  const adj = m => { const a = (m.attachments && m.attachments.data || [])[0]; if (!a) return m.sticker ? `<img src="${esc(m.sticker)}" alt="" class="bj-img">` : m.story ? "<i>Respondió a tu historia</i>" : ""; const u = (a.image_data && a.image_data.url) || (a.video_data && a.video_data.url) || a.file_url; return /image/.test(a.mime_type || "") && u ? `<img src="${esc(u)}" alt="" class="bj-img">` : u ? `<a href="${esc(u)}" target="_blank" rel="noopener">📎 Ver archivo</a>` : "📎 Archivo"; };
+  const adj = m => { const a = (m.attachments && m.attachments.data || [])[0]; if (!a && !m.message && !m.sticker && !m.story) return `<i style="opacity:.75">(reel, publicación o nota de voz: se ve en Instagram)</i>`; if (!a) return m.sticker ? `<img src="${esc(m.sticker)}" alt="" class="bj-img">` : m.story ? "<i>Respondió a tu historia</i>" : ""; const u = (a.image_data && a.image_data.url) || (a.video_data && a.video_data.url) || a.file_url; return /image/.test(a.mime_type || "") && u ? `<img src="${esc(u)}" alt="" class="bj-img">` : u ? `<a href="${esc(u)}" target="_blank" rel="noopener">📎 Ver archivo</a>` : "📎 Archivo"; };
   $("contenido").innerHTML = `<div class="bj-hilo card">
     <div class="bj-h-top"><button type="button" class="ic" id="bj-atras" aria-label="Volver">‹</button><span class="av-c">${esc((c.nombre || "?")[0].toUpperCase())}${icoPlat(c.plat)}</span><b>${esc(c.nombre)}</b></div>
     <div class="bj-msgs" id="bj-msgs">${cargando ? `<div class="pensando"><i></i>Abriendo la conversación…</div>` : BJ.hilo === null ? `<div class="msg err">${esc(BJ.errHilo || "No pude abrir la conversación.")}</div>`
@@ -213,11 +214,26 @@ function pintarHilo(cargando){
   const box = $("bj-msgs"); box.scrollTop = box.scrollHeight;
   if (cargando || fuera) return;
   enlazarCaja("ta-hilo", async t => {
-    await gapi(`${MT.page}/messages`, { recipient: { id: c.cid }, message: { text: t }, messaging_type: "RESPONSE" }, "POST");
+    try { await gapi(`${MT.page}/messages`, { recipient: { id: c.cid }, message: { text: t }, messaging_type: "RESPONSE" }, "POST"); }
+    catch (e) {
+      if (!e.ventana) throw e;
+      // Meta, en "acceso estándar", solo deja que la app escriba a quienes tienen un rol en la app.
+      // Intento con la etiqueta de agente humano; si tampoco, copio el texto y abro el chat en Instagram.
+      try { await gapi(`${MT.page}/messages`, { recipient: { id: c.cid }, message: { text: t }, messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" }, "POST"); }
+      catch (e2) { await copiarYAbrir(c, t); return; }
+    }
     BJ.hilo.push({ message: t, from: { id: yo }, created_time: new Date().toISOString() });
     c.ult = t; c.deCliente = false; c.t = new Date().toISOString(); marcarVisto(c.id, c.t);
     pintarHilo(); toast("Mensaje enviado ✓");
   }, () => ({ tipo: "mensaje directo", plataforma: c.plat, cliente: c.nombre, mensajes: (BJ.hilo || []).slice(-12).map(m => ({ de: m.from && (m.from.id === yo || m.from.id === MT.page) ? "negocio" : "cliente", texto: m.message || "(foto o archivo)" })) }));
+}
+
+async function copiarYAbrir(c, t){
+  try { await navigator.clipboard.writeText(t); } catch (e) {}
+  const url = c.plat === "instagram" ? `https://ig.me/m/${encodeURIComponent(c.nombre)}` : "https://business.facebook.com/latest/inbox/messenger";
+  $("ta-hilo-msg").innerHTML = `<div class="msg warn">Meta todavía no deja que MISTUDIO le escriba directo a tus clientes (la app está en “acceso estándar”). <b>Tu respuesta ya está copiada</b>: abre el chat, mantén el dedo en la caja de texto y toca <b>Pegar</b>.</div>
+    <a class="btn azul" style="display:flex;justify-content:center;margin-top:8px" href="${url}" target="_blank" rel="noopener">Abrir el chat en ${c.plat === "instagram" ? "Instagram" : "Business Suite"} y pegar</a>`;
+  const b = $("ta-hilo-env"); if (b) { b.disabled = false; b.textContent = "Enviar"; }
 }
 
 /* ---------- IA: respuesta sugerida ---------- */
