@@ -27,7 +27,7 @@ async function gapi(ruta, params = {}, metodo = "GET", token){
   if (!r.ok || j.error) {
     const e = j.error || {}, c = e.code, m = e.error_user_msg || e.message || "Meta respondió " + r.status;
     if (c === 190) throw new Error("El token de Meta venció o se revocó. Saca uno nuevo y pégalo en Ajustes → Bandeja.");
-    if (c === 10 && /24|window|outside/i.test(m) || /outside of allowed window/i.test(m)) throw new Error("Pasaron más de 24 horas desde el último mensaje del cliente: Meta no deja responder desde una app. Respóndele desde Instagram o Facebook.");
+    if (e.error_subcode === 2018278 || e.error_subcode === 2534022 || /24|window|outside|per[ií]odo|permitid|ventana/i.test(m)) throw new Error("Pasaron más de 24 horas desde el último mensaje del cliente: Meta no deja responder desde una app. Respóndele desde Instagram o Facebook.");
     if (c === 10 || c === 200 || c === 3) throw new Error("A la app le falta un permiso de Meta para esto (" + m + "). Revisa Ajustes → Bandeja.");
     if (c === 4 || c === 17 || c === 32 || c === 613) throw new Error("Meta pidió esperar un poco (demasiadas consultas). Intenta en unos minutos.");
     throw new Error(m);
@@ -82,8 +82,9 @@ async function cargarComs(){
   BJ.coms = out;
   return errores;
 }
-const sinResponderComs = () => BJ.coms.filter(c => !c.oculto && !c.resp.some(r => r.mio));
-const sinLeerConvs = () => BJ.convs.filter(c => c.deCliente && !visto(c.id, c.t));
+const reciente = (t, dias) => Date.now() - new Date(t).getTime() < dias * 864e5;
+const sinResponderComs = () => BJ.coms.filter(c => !c.oculto && !c.resp.some(r => r.mio) && reciente(c.t, 14));
+const sinLeerConvs = () => BJ.convs.filter(c => c.deCliente && !visto(c.id, c.t) && reciente(c.t, 7));
 async function refrescarBandeja(silencioso){
   if (!MT || BJ.cargando) return;
   BJ.cargando = true; if (!silencioso && TAB === "bandeja" && !ED) pintarBandeja();
@@ -109,17 +110,17 @@ function pintarBandeja(){
   }
   if (BJ.abierta) return pintarHilo();
   const nM = sinLeerConvs().length, nC = sinResponderComs().length;
-  const convs = BJ.convs.filter(c => BJ.filtro === "todos" || (BJ.filtro === "sinleer" ? c.deCliente && !visto(c.id, c.t) : c.plat === BJ.filtro));
-  const coms = BJ.coms.filter(c => BJ.filtro === "todos" || (BJ.filtro === "sinleer" ? !c.oculto && !c.resp.some(r => r.mio) : c.plat === BJ.filtro));
+  const convs = BJ.convs.filter(c => BJ.filtro === "todos" || (BJ.filtro === "sinleer" ? sinLeerConvs().includes(c) : c.plat === BJ.filtro));
+  const coms = BJ.coms.filter(c => BJ.filtro === "todos" || (BJ.filtro === "sinleer" ? sinResponderComs().includes(c) : c.plat === BJ.filtro));
   const filtros = BJ.vista === "mensajes" ? [["todos", "Todos"], ["sinleer", "Sin leer"], ["instagram", "Instagram"], ["messenger", "Messenger"]] : [["todos", "Todos"], ["sinleer", "Sin responder"], ["instagram", "Instagram"], ["facebook", "Facebook"]];
   $("contenido").innerHTML = `
     <div class="bj-top"><div class="seg" role="tablist"><button type="button" data-bv="mensajes" aria-selected="${BJ.vista === "mensajes"}">Mensajes${nM ? ` <b class="cnt-b">${nM}</b>` : ""}</button><button type="button" data-bv="comentarios" aria-selected="${BJ.vista === "comentarios"}">Comentarios${nC ? ` <b class="cnt-b">${nC}</b>` : ""}</button></div>
       <button type="button" class="btn mini suave" id="bj-ref" ${BJ.cargando ? "disabled" : ""}>${BJ.cargando ? "Actualizando…" : "↻ Actualizar"}</button></div>
     <div class="chips bj-filtros" style="margin-bottom:12px">${filtros.map(([k, n]) => `<button type="button" data-bf="${k}" aria-pressed="${BJ.filtro === k}">${n}</button>`).join("")}</div>
     ${BJ.error ? `<div class="msg warn" style="margin:0 0 12px">${esc(BJ.error)}</div>` : ""}
-    ${BJ.cargando && !BJ.ultima ? `<div class="pensando"><i></i>Trayendo tus mensajes y comentarios…</div>` : BJ.vista === "mensajes" ? (convs.length ? `<div class="bj-lista">${convs.map(c => `<button type="button" class="bj-it ${c.deCliente && !visto(c.id, c.t) ? "nuevo" : ""}" data-conv="${c.id}">
+    ${BJ.cargando && !BJ.ultima ? `<div class="pensando"><i></i>Trayendo tus mensajes y comentarios…</div>` : BJ.vista === "mensajes" ? (convs.length ? `<div class="bj-lista">${convs.map(c => ` <button type="button" class="bj-it ${sinLeerConvs().includes(c) ? "nuevo" : ""}" data-conv="${c.id}">
         <span class="av-c">${esc((c.nombre || "?")[0].toUpperCase())}${icoPlat(c.plat)}</span>
-        <span class="bj-tx"><b>${esc(c.nombre)}</b><small>${c.deCliente ? "" : "Tú: "}${esc(c.ult || "")}</small></span><span class="bj-t">${hace(c.t)}</span></button>`).join("")}</div>` : `<p class="vacio">No hay conversaciones${BJ.filtro !== "todos" ? " con este filtro" : ""}.</p>`)
+        <span class="bj-tx"><b>${esc(c.nombre)}</b><small>${c.deCliente ? "" : "Tú: "}${esc(c.ult || "")}</small></span><span class="bj-t">${hace(c.t)}${Date.now() - new Date(c.t).getTime() > 864e5 ? `<br><small title="Pasaron más de 24 h: respóndela en ${c.plat === "instagram" ? "Instagram" : "Messenger"}">🔒 24 h</small>` : ""}</span></button>`).join("")}</div>` : `<p class="vacio">No hay conversaciones${BJ.filtro !== "todos" ? " con este filtro" : ""}.</p>`)
       : (coms.length ? `<div class="bj-coms">${coms.map(tarjetaCom).join("")}</div>` : `<p class="vacio">No hay comentarios${BJ.filtro !== "todos" ? " con este filtro" : ""}.</p>`)}
     ${BJ.ultima ? `<p class="ayuda" style="text-align:center;margin-top:14px">Actualizado ${hace(new Date(BJ.ultima).toISOString())} · se revisa sola cada minuto y medio mientras la app está abierta.</p>` : ""}`;
   document.querySelectorAll("[data-bv]").forEach(b => b.addEventListener("click", () => { BJ.vista = b.dataset.bv; BJ.filtro = "todos"; pintarBandeja(); }));
@@ -182,25 +183,35 @@ async function abrirHilo(c){
   BJ.abierta = c; BJ.hilo = []; marcarVisto(c.id, c.t); actualizarBadgeBandeja();
   pintarHilo(true);
   try {
-    const j = await gapi(c.id, { fields: "messages.limit(40){id,message,from,created_time,attachments{mime_type,image_data,file_url,video_data},sticker,story}" });
-    BJ.hilo = ((j.messages && j.messages.data) || []).reverse();
+    let lista = [];
+    try { const j = await gapi(c.id, { fields: "messages.limit(25){id,message,from,created_time,attachments{mime_type,image_data,file_url,video_data}}" }); lista = (j.messages && j.messages.data) || []; } catch (e) { lista = []; }
+    if (!lista.some(m => m.from && m.created_time)) {
+      // Plan B: pedir la lista de mensajes y luego cada uno (Meta solo da detalle de los 20 más recientes)
+      const j = await gapi(c.id, { fields: "messages.limit(20){id}" });
+      const ids = ((j.messages && j.messages.data) || []).map(m => m.id).slice(0, 20);
+      lista = (await Promise.all(ids.map(id => gapi(id, { fields: "id,message,from,created_time,attachments{mime_type,image_data,file_url,video_data}" }).catch(() => null)))).filter(Boolean);
+    }
+    lista.sort((a, b) => String(a.created_time).localeCompare(String(b.created_time)));
+    BJ.hilo = lista;
+    if (!lista.length) { BJ.hilo = null; BJ.errHilo = "Meta no entregó los mensajes de esta conversación. Puede ser una conversación muy vieja o una solicitud de mensaje sin aceptar: ábrela en Instagram."; }
     pintarHilo();
   } catch (e) { BJ.hilo = null; BJ.errHilo = e.message; pintarHilo(); }
 }
 function pintarHilo(cargando){
   const c = BJ.abierta, yo = c.plat === "instagram" ? MT.ig : MT.page;
   const ultCli = (BJ.hilo || []).filter(m => m.from && m.from.id !== yo && m.from.id !== MT.page).pop();
-  const fuera = ultCli && Date.now() - new Date(ultCli.created_time).getTime() > 24 * 3600e3;
+  const tCli = ultCli ? ultCli.created_time : (c.deCliente ? c.t : null);
+  const fuera = !cargando && (!tCli || Date.now() - new Date(tCli).getTime() > 24 * 3600e3);
   const adj = m => { const a = (m.attachments && m.attachments.data || [])[0]; if (!a) return m.sticker ? `<img src="${esc(m.sticker)}" alt="" class="bj-img">` : m.story ? "<i>Respondió a tu historia</i>" : ""; const u = (a.image_data && a.image_data.url) || (a.video_data && a.video_data.url) || a.file_url; return /image/.test(a.mime_type || "") && u ? `<img src="${esc(u)}" alt="" class="bj-img">` : u ? `<a href="${esc(u)}" target="_blank" rel="noopener">📎 Ver archivo</a>` : "📎 Archivo"; };
   $("contenido").innerHTML = `<div class="bj-hilo card">
     <div class="bj-h-top"><button type="button" class="ic" id="bj-atras" aria-label="Volver">‹</button><span class="av-c">${esc((c.nombre || "?")[0].toUpperCase())}${icoPlat(c.plat)}</span><b>${esc(c.nombre)}</b></div>
     <div class="bj-msgs" id="bj-msgs">${cargando ? `<div class="pensando"><i></i>Abriendo la conversación…</div>` : BJ.hilo === null ? `<div class="msg err">${esc(BJ.errHilo || "No pude abrir la conversación.")}</div>`
       : BJ.hilo.map(m => { const mio = m.from && (m.from.id === yo || m.from.id === MT.page); return `<div class="bj-m ${mio ? "mio" : ""}"><div>${esc(m.message || "")}${adj(m)}</div><small>${new Date(m.created_time).toLocaleString("es-VE", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small></div>`; }).join("")}</div>
-    ${fuera ? `<div class="msg warn">Pasaron más de 24 horas desde el último mensaje del cliente. Meta no deja responder desde una app después de ese tiempo: contesta desde ${c.plat === "instagram" ? "Instagram" : "Messenger"} o espera a que el cliente vuelva a escribir.</div>` : ""}
-    <div class="bj-caja">${cajaRespuesta("ta-hilo")}</div></div>`;
+    ${fuera ? `<div class="msg warn">Pasaron más de 24 horas desde el último mensaje del cliente. Meta no deja responder desde una app después de ese tiempo: contesta desde ${c.plat === "instagram" ? "Instagram" : "Messenger"} o espera a que el cliente vuelva a escribir (entonces se abre otra vez aquí).</div>` : ""}
+    ${fuera ? `<div class="bj-caja"><a class="btn suave" style="display:flex;justify-content:center" href="${c.plat === "instagram" ? "https://www.instagram.com/direct/inbox/" : "https://business.facebook.com/latest/inbox/messenger"}" target="_blank" rel="noopener">Abrir en ${c.plat === "instagram" ? "Instagram" : "Business Suite"}</a></div>` : `<div class="bj-caja">${cajaRespuesta("ta-hilo")}</div>`}</div>`;
   $("bj-atras").addEventListener("click", () => { BJ.abierta = null; pintarBandeja(); });
   const box = $("bj-msgs"); box.scrollTop = box.scrollHeight;
-  if (cargando) return;
+  if (cargando || fuera) return;
   enlazarCaja("ta-hilo", async t => {
     await gapi(`${MT.page}/messages`, { recipient: { id: c.cid }, message: { text: t }, messaging_type: "RESPONSE" }, "POST");
     BJ.hilo.push({ message: t, from: { id: yo }, created_time: new Date().toISOString() });
