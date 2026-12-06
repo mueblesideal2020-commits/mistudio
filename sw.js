@@ -1,5 +1,5 @@
 /* MISTUDIO: guarda la app para abrir rápido. Nunca guarda las fotos, videos ni la cola de publicaciones. */
-const VERSION = "mistudio-v9";
+const VERSION = "mistudio-v10";
 const ARCHIVOS = ["./", "index.html", "app.js", "taller.js", "recorte.js", "gemini.js", "bandeja.js", "avisos.js", "nacl.min.js", "logo-completo.png", "manifest.webmanifest", "icono-192.png", "icono-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

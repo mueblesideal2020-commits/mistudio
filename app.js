@@ -179,6 +179,10 @@ function pintar(){
   pintarContenido(); if (nB) actualizarBadgeBandeja();
 }
 function pintarContenido(){
+  try { return pintarContenido2(); }
+  catch (e) { console.error(e); $("contenido").innerHTML = `<div class="msg err">Algo falló al mostrar esta pantalla: ${esc(e.message)}. Cierra la app y ábrela de nuevo; si sigue, mándale una foto de este mensaje a quien te ayuda con MISTUDIO.</div>`; }
+}
+function pintarContenido2(){
   if (ED) return pintarEditor();
   if (TAB === "bandeja") return pintarBandeja();
   if (TAB === "taller") return pintarTaller();
@@ -1357,8 +1361,8 @@ function pintarAjustes(){
       <label class="f" style="margin-top:10px">Frase del enlace<input id="pf-tl" value="${esc(PREF.textoLink)}"></label>
       <label class="f" style="margin-top:10px">Mis hashtags<input id="pf-hash" value="${esc(PREF.hashtags)}"></label>
       <div class="acc" style="margin-top:12px"><button type="button" class="btn" id="pf-ok">Guardar preferencias</button></div></div>
-    ${ajustesBandejaHTML()}
-    ${ajustesAvisosHTML()}
+    ${typeof ajustesBandejaHTML === "function" ? ajustesBandejaHTML() : ""}
+    ${typeof ajustesAvisosHTML === "function" ? ajustesAvisosHTML() : `<div class="card"><h2>6 · Avisos en el teléfono</h2><div class="msg warn" style="margin:0">Falta subir <b>avisos.js</b> y <b>nacl.min.js</b> al repositorio mistudio (vienen en mistudio-avisos.zip).</div></div>`}
     <div class="card" id="ia-card"><h2>7 · Inteligencia artificial (Gemini)</h2>
       ${CLAVE ? `<div class="msg ok" style="margin:0 0 10px">IA conectada ✓ (${esc(MODELO)}). Es la misma clave que usa Despiece IA del panel.</div>` : ""}
       ${dueno ? `<p class="ayuda">Entra a <b>aistudio.google.com</b> con tu cuenta de Google → <b>Get API key</b> → <b>Create API key</b>, copia la clave con el botón de copiar y pégala aquí. El plan gratis alcanza para el uso normal de la tienda.</p>
@@ -1367,8 +1371,8 @@ function pintarAjustes(){
   const on = (id, f) => { const el = $(id); if (el) el.addEventListener("click", f); };
   on("gh-ok", conectarGitHub);
   on("gh-inst", instalarPublicador);
-  enlazarAjustesBandeja();
-  enlazarAjustesAvisos();
+  if (typeof enlazarAjustesBandeja === "function") enlazarAjustesBandeja();
+  if (typeof enlazarAjustesAvisos === "function") enlazarAjustesAvisos().catch(e => console.warn(e));
   on("ia-ok", async () => {
     const k = $("ia-k").value.replace(/[\s"'“”]/g, ""), m = $("ia-msg"), b = $("ia-ok");
     if (k.length < 30) { m.innerHTML = `<div class="msg err">Esa clave está incompleta. En AI Studio toca el botón de copiar que está al lado de la clave y pégala de nuevo.</div>`; return; }
