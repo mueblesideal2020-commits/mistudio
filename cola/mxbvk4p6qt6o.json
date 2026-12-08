@@ -15,6 +15,17 @@
     }
   ],
   "portada": null,
-  "estado": "programado",
-  "intentos": 0
+  "estado": "publicado",
+  "intentos": 1,
+  "resultado": {
+    "ig": {
+      "id": "17910639897606724",
+      "permalink": "https://www.instagram.com/p/DgrfwOkGGCc/"
+    },
+    "fb": {
+      "id": "469303959605557_122193731558612752"
+    }
+  },
+  "ultimoIntento": "2026-12-08T07:44:19.658Z",
+  "publicadoEn": "2026-12-08T07:44:19.658Z"
 }
