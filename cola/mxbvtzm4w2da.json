@@ -23,6 +23,17 @@
     }
   ],
   "portada": null,
-  "estado": "programado",
-  "intentos": 0
+  "estado": "publicado",
+  "intentos": 1,
+  "resultado": {
+    "ig": {
+      "id": "17987829159134370",
+      "permalink": "https://www.instagram.com/p/DgtvLIslTU2/"
+    },
+    "fb": {
+      "id": "469303959605557_122193809582612752"
+    }
+  },
+  "ultimoIntento": "2026-12-09T04:37:35.829Z",
+  "publicadoEn": "2026-12-09T04:37:35.829Z"
 }
